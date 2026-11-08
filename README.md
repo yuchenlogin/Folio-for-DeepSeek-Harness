@@ -90,6 +90,8 @@ ssh -L 45678:127.0.0.1:45678 your-host
 
 在 DSH 的 NoName 插件配置中设置 `writingStyle: direct` 或 `writingStyle: off`，由宿主保存配置并重载插件。该设置作用于插件所在的服务范围，独立于项目账本；`autoIngest: false` 不会关闭写作偏好。升级保留显式的 `off`，省略该字段时使用 `direct`。
 
+0.7.1 的规则明确要求：删除只为防止被质疑、没有推进论证的句子；禁止自我削弱、自我否定与面向读者的自我反省式铺垫。准确有力地表达观点，措辞力度与证据相称，避免自大和夸大；发现实际错误时直接更正事实与判断。
+
 插件在加载时从内核快照读取 `noname_harness/policies/direct-writing.md`，注册具名 system prompt section；每次模型请求组装都使用它，卸载或重载时由 Cordis 撤销旧注册。切换模型、推理档位或工作区无需重设。生成结果原样返回，规则保留必要否定、统计不确定性、不利结果与当前用户指定格式。
 
 宿主显式使用 `complete` 全量系统提示时，会覆盖其他 sections，包括此规则。停用后新请求不再加入规则；新聊天可避开已有历史中的旧规则。服务接口变更由加载依赖与集成回归检查；文风效果需结合具体模型任务验证。
@@ -143,14 +145,15 @@ ssh -L 45678:127.0.0.1:45678 your-host
 
 之前已在 [`d0b89e1`](https://github.com/yuchenlogin/noname-dsh-plugin/commit/d0b89e1) 加入 `sync:kernel` 和 CI 一致性检查，随后在 [`0481777`](https://github.com/yuchenlogin/noname-dsh-plugin/commit/0481777) 明确测试职责：内核完整测试在主仓运行，插件仓测试实际分发快照与 DSH 接口。现有自动化负责选定版本后的导出与校验；目前没有由内核提交自动触发插件升级或适配的流水线。
 
-### 本次 0.7.0 更新了什么
+### 当前版本与更新记录
 
 | 插件版本 | 固定内核 | 更新内容 |
 |---|---|---|
 | 0.6.0 | [`a0673a9`](https://github.com/yuchenlogin/NoNameAgentHarness/commit/a0673a9d7181c030ba8c2de415451f3a4dbb6060) | NoName 0.37.0 的记忆体验与本机账本服务修复 |
-| **0.7.0（当前）** | [`c95cae0`](https://github.com/yuchenlogin/NoNameAgentHarness/commit/c95cae017744efceb9677994b26fed930a1af3e4) | NoName 0.38.0 的共享写作规则，以及 DSH 的生成前注入适配 |
+| 0.7.0 | [`c95cae0`](https://github.com/yuchenlogin/NoNameAgentHarness/commit/c95cae017744efceb9677994b26fed930a1af3e4) | NoName 0.38.0 的共享写作规则，以及 DSH 的生成前注入适配 |
+| **0.7.1（当前）** | [`af473c9`](https://github.com/yuchenlogin/NoNameAgentHarness/commit/af473c9200f35d69c47981394179be77cb8af918) | NoName 0.38.1：删除只为预防质疑的句子，禁止自我削弱、自我否定，准确有力地表达观点并避免自大 |
 
-本次先完成并推送内核，再把插件 submodule 和随包快照同步到 `c95cae017744efceb9677994b26fed930a1af3e4`。插件侧另外增加 `writingStyle` 配置、`systemPrompt.section()` 注册与对应宿主依赖，构建 `dist/`，更新插件版本到 0.7.0 后提交推送。写作规则保存在内核，DSH 负责把规则送入模型请求。
+0.7.0 发布时先完成并推送内核，再把插件 submodule 和随包快照同步到 `c95cae017744efceb9677994b26fed930a1af3e4`。插件侧另外增加 `writingStyle` 配置、`systemPrompt.section()` 注册与对应宿主依赖，构建 `dist/`，更新插件版本到 0.7.0 后提交推送。写作规则保存在内核，DSH 负责把规则送入模型请求。
 
 按改动类型决定适配范围：
 
@@ -168,7 +171,7 @@ ssh -L 45678:127.0.0.1:45678 your-host
    ```sh
    git submodule update --init vendor/noname-harness
    npm ci
-   npm run sync:kernel -- --commit c95cae017744efceb9677994b26fed930a1af3e4
+   npm run sync:kernel -- --commit af473c9200f35d69c47981394179be77cb8af918
    ```
 
    脚本会 fetch 目标提交、让 submodule 固定到该提交，再通过 `git archive` 导出已提交的 `noname_harness/`。它会同步删除上游已移除的包文件，并重写 `KERNEL_VERSION.txt`；内核工作区尚未提交的修改不会进入快照。
