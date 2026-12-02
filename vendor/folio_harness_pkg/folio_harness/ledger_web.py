@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socketserver
 import html
 import json
 import os
@@ -638,6 +639,14 @@ def export_offline_map(store: FolioStore, vault: TasteVault, out_path: Path) -> 
 
 class _QuietLoopbackServer(ThreadingHTTPServer):
     allow_reuse_address = True
+
+    def server_bind(self) -> None:
+        # Bypass HTTPServer.server_bind()'s socket.getfqdn("127.0.0.1"), which
+        # stalls 5-30s on macOS runners with unresolvable reverse DNS.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
 
 
 def serve_map(
