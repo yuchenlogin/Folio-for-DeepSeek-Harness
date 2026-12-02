@@ -1,7 +1,7 @@
 {
   "name": "folio-dsh-plugin",
   "version": "1.0.0",
-  "description": "Folio for DeepSeek Harness (formerly noname-dsh-plugin): context as an asset — living Canon, Spec-native memory, cross-project Taste vault, Rebirth fidelity, cold archiving, and local Web Map.",
+  "description": "Folio for DeepSeek Harness: context as an asset — living Canon, Spec-native memory, cross-project Taste vault, Rebirth fidelity, cold archiving, and local Web Map.",
   "type": "module",
   "main": "dist/index.js",
   "files": [
@@ -30,10 +30,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yuchenlogin/noname-dsh-plugin.git"
+    "url": "https://github.com/yuchenlogin/Folio-for-DeepSeek-Harness.git"
   },
-  "bugs": "https://github.com/yuchenlogin/noname-dsh-plugin/issues",
-  "homepage": "https://github.com/yuchenlogin/noname-dsh-plugin#readme",
+  "bugs": "https://github.com/yuchenlogin/Folio-for-DeepSeek-Harness/issues",
+  "homepage": "https://github.com/yuchenlogin/Folio-for-DeepSeek-Harness#readme",
   "author": "yuchen",
   "engines": {
     "node": ">=18",

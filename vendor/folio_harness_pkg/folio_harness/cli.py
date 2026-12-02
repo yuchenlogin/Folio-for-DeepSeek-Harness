@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # init
-    p_init = sub.add_parser("init", parents=[common], help="Initialize Folio in this workspace (auto-migrates .noname/)")
+    p_init = sub.add_parser("init", parents=[common], help="Initialize Folio in this workspace")
     p_init.add_argument("--name", help="Project name")
     p_init.add_argument("--ceremony", choices=["light", "balanced", "strict"], default="balanced")
 
@@ -316,9 +316,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"\nInitialized Folio at {db}")
                     if proj.get("git_exclude_added"):
                         print("Added `.folio/` to `.git/info/exclude` (working tree stays clean).")
-                    if proj.get("migrated_from_noname"):
-                        m = proj["migrated_from_noname"]
-                        print(f"Migrated legacy .noname ledger: {m['entries']} entries, {m['taste']} taste, {m['events']} events.")
             return 0
 
         if cmd == "taste":

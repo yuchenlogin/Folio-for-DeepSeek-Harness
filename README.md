@@ -2,16 +2,16 @@
 
 > **让下一次对话，接得上这一次的判断——并与 Claude Code、Codex、Antigravity、OpenCode 共享同一本手札。**
 
-Folio 插件将 [Folio](https://github.com/yuchenlogin/NoNameAgentHarness) 的零依赖 Python 内核接入 DeepSeek Harness：每个工作区共用 `<workspace>/.folio/folio.db`（自动无损迁移旧 `.noname/harness.db`），个人品味与直接写作声音沉淀在全局 `~/.folio/vault.db`，跨所有项目与五大主流 Harness 持续复利。
+Folio 插件将 [Folio](https://github.com/yuchenlogin/Folio) 的零依赖 Python 内核接入 DeepSeek Harness：每个工作区共用 `<workspace>/.folio/folio.db`，个人品味与直接写作声音沉淀在全局 `~/.folio/vault.db`，跨所有项目与五大主流 Harness 持续复利。
 
 ## 快速开始
 
 ```sh
-git clone --recursive https://github.com/yuchenlogin/noname-dsh-plugin.git
-cd noname-dsh-plugin
+git clone --recursive https://github.com/yuchenlogin/Folio-for-DeepSeek-Harness.git
+cd Folio-for-DeepSeek-Harness
 npm install
 npm run build
-dsh plugin --profile web add /absolute/path/to/noname-dsh-plugin
+dsh plugin --profile web add /absolute/path/to/Folio-for-DeepSeek-Harness
 ```
 
 ## 核心体验
@@ -25,7 +25,7 @@ dsh plugin --profile web add /absolute/path/to/noname-dsh-plugin
 3. **随本体自动同步更新**：
    - 本仓 `.github/workflows/auto-sync-kernel.yml` 监听 Folio 本仓推送触发的 `repository_dispatch`（`folio-kernel-updated`），并配有每日定时检查兜底。
    - 自动拉取最新内核、清理构建 `dist/`、跑完 `npm test` 与 `npm run check:kernel`（CI 下严格禁止 `+local` 开发快照），验证全绿后在滚动分支 `chore/sync-folio-kernel` 创建或更新同步 PR。
-   - 本地联调：`npm run sync:kernel -- --local ../NoNameAgentHarness && npm run build && npm test`。
+   - 本地联调：`npm run sync:kernel -- --local ../Folio && npm run build && npm test`。
 
 ## 配置项
 
@@ -36,7 +36,3 @@ dsh plugin --profile web add /absolute/path/to/noname-dsh-plugin
 | `dbDir` | 空 | 默认按工作区使用 `<workspace>/.folio`；指定后固定为该目录 |
 | `autoIngest` | `true` | 自动记录非 `folio_*` / `mcp__folio__*` 工具结果（防回声、UTF-16 安全截断） |
 | `timeoutMs` | `30000` | sidecar 调用超时（毫秒） |
-
----
-
-<sub>前身为 <em>noname-dsh-plugin</em>（包名现为 <code>folio-dsh-plugin</code>，Cordis ID <code>folio-harness</code>）；若在 GitHub 同步更名，建议仓库名为 <code>yuchenlogin/folio-dsh-plugin</code>。</sub>

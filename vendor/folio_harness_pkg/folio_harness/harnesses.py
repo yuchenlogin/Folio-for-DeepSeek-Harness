@@ -25,7 +25,7 @@ import tempfile
 from typing import Any
 
 from .context import assemble_brief, render_brief_markdown, render_pulse
-from .store import DEFAULT_DB_NAME, DEFAULT_DIR, LEGACY_DB_NAME, LEGACY_DIR, WorkspaceBoundaryError, find_workspace_root, open_project_store
+from .store import DEFAULT_DB_NAME, DEFAULT_DIR, WorkspaceBoundaryError, find_workspace_root, open_project_store
 from .taste import TasteVault
 
 SUPPORTED_HARNESSES = ("claude", "codex", "antigravity", "opencode")
@@ -180,16 +180,13 @@ def _is_folio_hook_command(cmd: str, target: str) -> bool:
 # ======================================================================
 # Unified Runtime Hook Dispatcher (Claude Code, Codex, Antigravity)
 # ======================================================================
-def _workspace_is_opted_in(cwd: Path) -> tuple[Path | None, bool]:
-    """Return (workspace_root, is_legacy_only)."""
+def _workspace_is_opted_in(cwd: Path) -> Path | None:
     if not cwd.exists():
-        return None, False
+        return None
     root = find_workspace_root(cwd)
     if (root / DEFAULT_DIR / DEFAULT_DB_NAME).is_file():
-        return root, False
-    if (root / LEGACY_DIR / LEGACY_DB_NAME).is_file():
-        return root, True
-    return None, False
+        return root
+    return None
 
 
 def _build_startup_payload(
@@ -270,11 +267,10 @@ def handle_hook(
             candidates.append(Path(os.getcwd()))
 
         root: Path | None = None
-        is_legacy = False
         for c in candidates:
-            r, leg = _workspace_is_opted_in(c)
+            r = _workspace_is_opted_in(c)
             if r is not None:
-                root, is_legacy = r, leg
+                root = r
                 break
 
         if root is None:
@@ -300,7 +296,7 @@ def handle_hook(
             tool_name = str(tool_call.get("name") or "")
             if tool_name.startswith(("folio_", "mcp__folio__")):
                 return {}
-            with open_project_store(root, auto_init=is_legacy) as store:
+            with open_project_store(root, auto_init=False) as store:
                 store.append_event(
                     session_id=session_id,
                     event_type="hook.tool_used",
@@ -312,7 +308,7 @@ def handle_hook(
 
         if event == "Stop":
             last_input = str(data.get("lastUserInput") or "")
-            with open_project_store(root, auto_init=is_legacy) as store:
+            with open_project_store(root, auto_init=False) as store:
                 store.append_event(
                     session_id=session_id,
                     event_type="hook.turn_stop",
@@ -331,7 +327,7 @@ def handle_hook(
     session_id = str(data.get("session_id") or f"{harness}-session")
     model = data.get("model")
     cwd = Path(str(data.get("cwd") or os.getcwd()))
-    root, is_legacy = _workspace_is_opted_in(cwd)
+    root = _workspace_is_opted_in(cwd)
     harness_tag = "claude-code" if harness == "claude" else harness
 
     if root is None:
@@ -352,7 +348,7 @@ def handle_hook(
     if event == "UserPromptSubmit":
         prompt = str(data.get("prompt") or data.get("user_prompt") or "")
         if prompt.strip():
-            with open_project_store(root, auto_init=is_legacy) as store:
+            with open_project_store(root, auto_init=False) as store:
                 store.append_event(
                     session_id=session_id,
                     event_type="user.prompt",
@@ -364,7 +360,7 @@ def handle_hook(
 
     if event == "Stop":
         reply = str(data.get("last_assistant_message") or data.get("assistant_message") or "")
-        with open_project_store(root, auto_init=is_legacy) as store:
+        with open_project_store(root, auto_init=False) as store:
             store.append_event(
                 session_id=session_id,
                 event_type="assistant.stop",

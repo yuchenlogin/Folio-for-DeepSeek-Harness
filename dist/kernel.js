@@ -8,9 +8,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 function kernelRootCandidates() {
     return [
         resolve(HERE, "..", "vendor", "folio_harness_pkg"),
-        resolve(HERE, "..", "vendor", "noname-harness"),
+        resolve(HERE, "..", "vendor", "folio-harness"),
         resolve(HERE, "vendor", "folio_harness_pkg"),
-        resolve(HERE, "vendor", "noname-harness"),
+        resolve(HERE, "vendor", "folio-harness"),
     ];
 }
 export function resolveKernelRoot() {

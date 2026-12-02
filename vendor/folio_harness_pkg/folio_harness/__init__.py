@@ -1,7 +1,4 @@
-"""Folio — Context as an asset across every AI coding harness.
-
-Formerly known as NoName Agent Harness.
-"""
+"""Folio — Context as an asset across every AI coding harness."""
 
 from __future__ import annotations
 

@@ -67,7 +67,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add vendor/noname-harness vendor/folio_harness_pkg dist
+          git add vendor/folio-harness vendor/folio_harness_pkg dist
           if git diff --cached --quiet; then
             echo "Kernel snapshot and build already up to date."
             exit 0

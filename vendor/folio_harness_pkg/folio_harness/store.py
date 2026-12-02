@@ -7,7 +7,7 @@ harnesses, hooks, and MCP calls.
 
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import gzip
@@ -26,8 +26,6 @@ import zlib
 SCHEMA_VERSION = 1
 DEFAULT_DIR = ".folio"
 DEFAULT_DB_NAME = "folio.db"
-LEGACY_DIR = ".noname"
-LEGACY_DB_NAME = "harness.db"
 
 VALID_KINDS = ("canon", "spec", "task")
 VALID_CEREMONY = ("light", "balanced", "strict")
@@ -324,7 +322,7 @@ def git_info(workspace_root: Path) -> dict[str, Any]:
 
 
 def find_workspace_root(start: Path | str | None = None) -> Path:
-    """Resolve the workspace root: nearest .folio/ (or .noname/) inside the git repo, else git top-level, else start."""
+    """Resolve the workspace root: nearest .folio/ inside the git repo, else git top-level, else start."""
     cwd = Path(start or os.getcwd()).expanduser().resolve()
     if cwd.is_file():
         cwd = cwd.parent
@@ -346,8 +344,6 @@ def find_workspace_root(start: Path | str | None = None) -> Path:
     cur = cwd
     while cur.is_relative_to(boundary):
         if (cur / DEFAULT_DIR / DEFAULT_DB_NAME).is_file():
-            return cur
-        if (cur / LEGACY_DIR / LEGACY_DB_NAME).is_file():
             return cur
         if cur == boundary:
             break
@@ -471,7 +467,6 @@ class FolioStore:
         *,
         name: str | None = None,
         ceremony_level: str = "balanced",
-        migrate_legacy: bool = True,
         exclude_git: bool = True,
     ) -> dict[str, Any]:
         if ceremony_level not in VALID_CEREMONY:
@@ -496,13 +491,7 @@ class FolioStore:
             )
 
         git_excluded = ensure_git_local_exclude(root) if exclude_git else False
-        migrated: dict[str, int] | None = None
-        legacy_db = root / LEGACY_DIR / LEGACY_DB_NAME
-        if migrate_legacy and legacy_db.is_file():
-            migrated = self.migrate_from_noname(legacy_db)
         proj = self.project()
-        if migrated:
-            proj["migrated_from_noname"] = migrated
         if git_excluded:
             proj["git_exclude_added"] = True
         return proj
@@ -520,119 +509,6 @@ class FolioStore:
         with self.write_tx():
             self.conn.execute("UPDATE project SET ceremony_level = ? WHERE id = 1", (level,))
         return self.project()
-
-    def migrate_from_noname(self, legacy_db_path: Path | str) -> dict[str, int]:
-        """Losslessly import legacy .noname/harness.db records without modifying the legacy file."""
-        src_path = Path(legacy_db_path).expanduser().resolve()
-        if not src_path.is_file():
-            return {"events": 0, "entries": 0, "taste": 0}
-        counts = {"events": 0, "entries": 0, "taste": 0}
-        try:
-            with closing(sqlite3.connect(src_path.as_uri() + "?mode=ro", uri=True)) as src:
-                src.row_factory = sqlite3.Row
-                tables = {
-                    row["name"]
-                    for row in src.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-                }
-                ev_map: dict[str, str] = {}
-                if "session_events" in tables:
-                    for row in src.execute(
-                        "SELECT id, session_id, event_type, payload_json, occurred_at "
-                        "FROM session_events ORDER BY rowid ASC"
-                    ).fetchall():
-                        try:
-                            payload = json.loads(row["payload_json"])
-                        except Exception:
-                            payload = {"raw": str(row["payload_json"])}
-                        ev = self.append_event(
-                            session_id=row["session_id"] or "migrated",
-                            event_type=row["event_type"] or "legacy.event",
-                            payload={**payload, "migrated_from": row["id"]},
-                            harness="noname-legacy",
-                            occurred_at=row["occurred_at"],
-                        )
-                        ev_map[row["id"]] = ev.id
-                        counts["events"] += 1
-
-                if "durable_state" in tables:
-                    for row in src.execute(
-                        "SELECT id, layer, logical_key, content_json, source_event_ids_json, "
-                        "reviewer_id, created_at FROM durable_state WHERE status = 'active'"
-                    ).fetchall():
-                        kind = "canon" if row["layer"] == "high" else "task"
-                        try:
-                            content = json.loads(row["content_json"])
-                        except Exception:
-                            content = {"text": str(row["content_json"])}
-                        src_ids = []
-                        try:
-                            raw_ids = json.loads(row["source_event_ids_json"] or "[]")
-                            src_ids = [ev_map[i] for i in raw_ids if i in ev_map]
-                        except Exception:
-                            src_ids = []
-                        text = content.get("text") if isinstance(content, dict) else str(content)
-                        body = (
-                            {
-                                "decision": text or row["logical_key"],
-                                "rationale": content.get("reason", "Migrated from NoName ledger")
-                                if isinstance(content, dict)
-                                else "Migrated from NoName ledger",
-                                "legacy_id": row["id"],
-                            }
-                            if kind == "canon"
-                            else {
-                                "objective": text or row["logical_key"],
-                                "next_step": (content.get("next_step") or content.get("next") or "")
-                                if isinstance(content, dict)
-                                else "",
-                                "legacy_id": row["id"],
-                            }
-                        )
-                        self.propose_entry(
-                            kind=kind,
-                            logical_key=row["logical_key"],
-                            title=str(text or row["logical_key"])[:120],
-                            body=body,
-                            source_event_ids=src_ids,
-                            proposed_by="migration",
-                            harness="noname-legacy",
-                            auto_accept=True,
-                            reviewer_id=row["reviewer_id"] or "noname-migration",
-                            review_reason="Migrated active state from legacy .noname/harness.db",
-                        )
-                        counts["entries"] += 1
-
-                if "taste_records" in tables:
-                    for row in src.execute(
-                        "SELECT id, track, content_json, status, created_at "
-                        "FROM taste_records WHERE status IN ('active', 'candidate')"
-                    ).fetchall():
-                        try:
-                            content = json.loads(row["content_json"])
-                        except Exception:
-                            content = {"raw": str(row["content_json"])}
-                        now = row["created_at"] or utc_now()
-                        with self.write_tx():
-                            self.conn.execute(
-                                "INSERT OR IGNORE INTO project_taste "
-                                "(id, logical_key, version, track, kind, status, content_json, "
-                                "source_event_ids_json, actor_id, reason, created_at, updated_at) "
-                                "VALUES (?, ?, 1, ?, 'judgment', ?, ?, '[]', 'noname-migration', "
-                                "'Migrated from legacy NoName ledger', ?, ?)",
-                                (
-                                    make_id("tst"),
-                                    f"legacy-{row['id']}",
-                                    row["track"] if row["track"] in ("authored", "adopted") else "authored",
-                                    row["status"],
-                                    canonical_json(content),
-                                    now,
-                                    now,
-                                ),
-                            )
-                        counts["taste"] += 1
-        except sqlite3.Error:
-            return counts
-        return counts
 
     # ------------------------------------------------------------------
     # Content-addressed gzipped blob offloading & safe path guards

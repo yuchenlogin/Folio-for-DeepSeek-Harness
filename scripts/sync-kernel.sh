@@ -4,17 +4,17 @@
 # Usage:
 #   npm run sync:kernel                              export from submodule HEAD
 #   npm run sync:kernel -- --commit <sha|main>       update submodule pin and export
-#   npm run sync:kernel -- --local ../NoNameAgentHarness   export directly from a local checkout
+#   npm run sync:kernel -- --local ../Folio          export directly from a local checkout
 #   npm run sync:kernel -- --dry-run                 preview diff without writing
 #   npm run check:kernel                             verify snapshot matches version claim & submodule
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SUBMODULE="vendor/noname-harness"
+SUBMODULE="vendor/folio-harness"
 SNAPSHOT="vendor/folio_harness_pkg"
 PKG_DIR="$SNAPSHOT/folio_harness"
 VERSION_FILE="$SNAPSHOT/KERNEL_VERSION.txt"
-KERNEL_URL="$(git -C "$REPO_ROOT" config -f .gitmodules submodule."$SUBMODULE".url || echo 'https://github.com/yuchenlogin/NoNameAgentHarness.git')"
+KERNEL_URL="$(git -C "$REPO_ROOT" config -f .gitmodules submodule."$SUBMODULE".url || echo 'https://github.com/yuchenlogin/Folio.git')"
 KERNEL_REMOTE="${FOLIO_KERNEL_REPO:-$KERNEL_URL}"
 
 MODE_COMMIT=""
