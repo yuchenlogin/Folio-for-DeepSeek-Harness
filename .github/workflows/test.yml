@@ -1,4 +1,4 @@
-name: test
+name: Test
 
 on:
   push:
@@ -24,18 +24,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Kernel snapshot check
+      - name: Verify Folio kernel snapshot
         run: npm run check:kernel
-      - name: Install
+      - name: Install dependencies
         run: npm ci
-      - name: Build
+      - name: Build TypeScript
         run: npm run build
-      - name: Plugin tests (real kernel, end to end)
+      - name: Run plugin tests (real Folio kernel)
         run: npm test
-      # The plugin drives the vendored snapshot at runtime.  The submodule is
-      # the source used by check:kernel; this smoke test exercises the exact
-      # package that npm users receive.
-      - name: Kernel import + ping smoke (vendored runtime contract)
+      - name: Vendored kernel import smoke
         run: |
-          PYTHONPATH=vendor/noname_harness_pkg python -c "import noname_harness; from noname_harness.store import HarnessStore; print('kernel import OK:', noname_harness.__name__)"
-
+          PYTHONPATH=vendor/folio_harness_pkg python -c "import folio_harness; print('Folio kernel OK:', folio_harness.__version__)"

@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { runNoname } from "../kernel.js";
+import { dbFile, runFolio } from "../kernel.js";
 const IDLE_TIMEOUT_SECONDS = 3600;
 const owners = new WeakMap();
 const activeOwners = new Set();
@@ -11,56 +11,53 @@ function ownerFor(ctx) {
     owners.set(ctx, owner);
     activeOwners.add(owner);
     const current = owner;
-    // Real Cordis contexts own their servers; minimal/headless hosts still get
-    // the kernel's one-hour idle bound. Register only once per plugin context.
     if (typeof ctx.effect === "function") {
         ctx.effect(() => () => stopOwner(current));
     }
     return owner;
 }
-function validateServer(value) {
+function validateHandle(value) {
     const url = new URL(value.url);
-    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port ||
-        url.username || url.password || url.search || url.hash ||
-        !/^\/[A-Za-z0-9_-]+\/$/.test(url.pathname) ||
-        !Number.isSafeInteger(value.pid) || value.pid <= 0 ||
-        value.idle_timeout !== IDLE_TIMEOUT_SECONDS) {
-        throw new Error("ledger-serve returned an invalid loopback server handle");
+    if (url.protocol !== "http:" ||
+        url.hostname !== "127.0.0.1" ||
+        !url.port ||
+        !url.searchParams.get("token") ||
+        !Number.isSafeInteger(value.pid) ||
+        value.pid <= 0) {
+        throw new Error("folio map returned an invalid loopback handle");
     }
     return value;
 }
 async function reachable(server) {
     try {
-        const response = await fetch(`${server.url}api/health`, {
+        const res = await fetch(`http://127.0.0.1:${server.port}/api/health`, {
+            headers: { "X-Folio-Token": server.token },
             signal: AbortSignal.timeout(1500),
             redirect: "error",
         });
-        const health = await response.json();
-        return response.ok && health.ok === true;
+        const body = (await res.json());
+        return res.ok && body.ok === true;
     }
     catch {
         return false;
     }
 }
 async function stopServer(server) {
-    // Use the authenticated shutdown API, never a recorded pid that may have
-    // expired and been reused by an unrelated process.
-    const url = new URL(server.url);
     try {
-        const response = await fetch(`${server.url}api/stop`, {
+        const res = await fetch(`http://127.0.0.1:${server.port}/api/stop`, {
             method: "POST",
             headers: {
-                Origin: url.origin,
-                "X-NoName-Token": url.pathname.split("/")[1],
+                "X-Folio-Token": server.token,
+                "Content-Type": "application/json",
             },
+            body: "{}",
             signal: AbortSignal.timeout(1500),
             redirect: "error",
         });
-        await response.arrayBuffer();
+        await res.arrayBuffer();
     }
     catch {
-        // An expired server needs no cleanup; an unreachable one still has its
-        // kernel-enforced idle timeout if the host is shutting down.
+        // Already exited or timed out.
     }
 }
 async function stopOwner(owner) {
@@ -68,11 +65,9 @@ async function stopOwner(owner) {
     const entries = [...owner.entries.values()];
     owner.entries.clear();
     activeOwners.delete(owner);
-    // A launch still in flight notices `closed` and terminates its result.
-    await Promise.allSettled(entries.map(async (entry) => stopServer(await entry)));
+    await Promise.allSettled(entries.map(async (e) => stopServer(await e)));
 }
-/** Plugin disposal and test teardown; no server is left unbounded. */
-export async function stopLedgerServers(ctx) {
+export async function stopMapServers(ctx) {
     if (ctx) {
         const owner = owners.get(ctx);
         if (owner)
@@ -82,61 +77,40 @@ export async function stopLedgerServers(ctx) {
         await Promise.all([...activeOwners].map(stopOwner));
     }
 }
-/** Reuse a live server for this context's ledger, coalescing parallel opens. */
-export async function openLedgerServer(ctx, opts) {
+export async function openMapServer(ctx, opts) {
     if (opts.signal?.aborted)
-        throw new Error("ledger server call aborted");
+        throw new Error("map server call aborted");
     const owner = ownerFor(ctx);
     if (owner.closed)
-        throw new Error("ledger server context has been disposed");
-    const key = resolve(opts.dbPath ?? resolve(opts.dbDir, "harness.db"));
+        throw new Error("map server context disposed");
+    const key = resolve(dbFile(opts));
     const existing = owner.entries.get(key);
     if (existing) {
-        const server = await existing;
-        if (opts.signal?.aborted)
-            throw new Error("ledger server call aborted");
-        const healthy = await reachable(server);
-        if (opts.signal?.aborted)
-            throw new Error("ledger server call aborted");
-        if (healthy) {
-            if (owner.closed)
-                throw new Error("ledger server context has been disposed");
-            return server.url;
-        }
-        // Health checks do not render the ledger. A failed health response can
-        // still leave shutdown reachable; retire that service before replacing it.
-        await stopServer(server);
-        // Delete only the stale entry: another call may already be replacing it.
+        const srv = await existing;
+        if (await reachable(srv))
+            return srv.url;
+        await stopServer(srv);
         if (owner.entries.get(key) === existing)
             owner.entries.delete(key);
     }
-    if (owner.closed)
-        throw new Error("ledger server context has been disposed");
-    if (opts.signal?.aborted)
-        throw new Error("ledger server call aborted");
     let launching = owner.entries.get(key);
     if (!launching) {
         launching = (async () => {
-            // Killing the CLI wrapper between detach and readiness loses the
-            // daemon's handle. Protect this bounded handoff (kernel startup <=15s),
-            // then honor cancellation only after we can stop the actual service.
-            const server = validateServer(await runNoname(["ledger-serve", "--background", "--idle-timeout", String(IDLE_TIMEOUT_SECONDS)], { ...opts, signal: undefined, timeoutMs: Math.max(opts.timeoutMs ?? 30_000, 20_000) }));
+            const handle = validateHandle(await runFolio(["map", "--idle-timeout", String(IDLE_TIMEOUT_SECONDS)], { ...opts, signal: undefined, timeoutMs: Math.max(opts.timeoutMs ?? 30_000, 20_000) }));
             if (owner.closed || opts.signal?.aborted) {
-                await stopServer(server);
-                throw new Error(owner.closed
-                    ? "ledger server context was disposed during launch"
-                    : "ledger server call aborted during launch");
+                await stopServer(handle);
+                throw new Error("map server cancelled during launch");
             }
-            return server;
+            return handle;
         })();
         owner.entries.set(key, launching);
     }
     try {
         return (await launching).url;
     }
-    catch (error) {
+    catch (err) {
         if (owner.entries.get(key) === launching)
             owner.entries.delete(key);
-        throw error;
+        throw err;
     }
 }

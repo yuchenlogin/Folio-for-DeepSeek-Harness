@@ -1,7 +1,5 @@
-/** Own the bounded, loopback ledger servers launched by this plugin. */
+/** Lifecycle manager for Folio's loopback 127.0.0.1 interactive Web Map servers. */
 import type { Context } from "@deepseek-ai/cordis";
-import { type NonameRunOptions } from "../kernel.js";
-/** Plugin disposal and test teardown; no server is left unbounded. */
-export declare function stopLedgerServers(ctx?: Context): Promise<void>;
-/** Reuse a live server for this context's ledger, coalescing parallel opens. */
-export declare function openLedgerServer(ctx: Context, opts: NonameRunOptions): Promise<string>;
+import { type FolioRunOptions } from "../kernel.js";
+export declare function stopMapServers(ctx?: Context): Promise<void>;
+export declare function openMapServer(ctx: Context, opts: FolioRunOptions): Promise<string>;

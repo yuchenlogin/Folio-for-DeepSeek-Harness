@@ -1,19 +1,19 @@
 {
-  "name": "noname-dsh-plugin",
-  "version": "0.7.1",
-  "description": "NoName Agent Harness as a DeepSeek Harness plugin: context as an asset — append-only evidence, versioned memory, taste as a first-class citizen, audited approvals.",
+  "name": "folio-dsh-plugin",
+  "version": "1.0.0",
+  "description": "Folio for DeepSeek Harness (formerly noname-dsh-plugin): context as an asset — living Canon, Spec-native memory, cross-project Taste vault, Rebirth fidelity, cold archiving, and local Web Map.",
   "type": "module",
   "main": "dist/index.js",
   "files": [
     "dist",
     "cordis.patch.yml",
-    "vendor/noname_harness_pkg",
+    "vendor/folio_harness_pkg",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.json",
     "test": "vitest run",
     "prepack": "npm run build",
     "sync:kernel": "bash scripts/sync-kernel.sh",
@@ -22,6 +22,7 @@
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
+    "folio",
     "context-as-asset",
     "memory",
     "taste"

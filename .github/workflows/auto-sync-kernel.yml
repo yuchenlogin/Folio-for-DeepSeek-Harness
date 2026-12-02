@@ -1,0 +1,90 @@
+name: Auto Sync Folio Kernel
+
+on:
+  repository_dispatch:
+    types: [folio-kernel-updated]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Target Folio core commit SHA or ref (defaults to main)"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Determine & validate target commit
+        id: target
+        env:
+          PAYLOAD_SHA: ${{ github.event.client_payload.sha }}
+          INPUT_COMMIT: ${{ github.event.inputs.commit }}
+        run: |
+          REF="${PAYLOAD_SHA:-${INPUT_COMMIT:-main}}"
+          if ! printf '%s' "$REF" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+            echo "Invalid commit/ref: $REF" >&2
+            exit 1
+          fi
+          echo "ref=${REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Sync Folio kernel snapshot
+        env:
+          TARGET_REF: ${{ steps.target.outputs.ref }}
+        run: |
+          npm run sync:kernel -- --commit "$TARGET_REF"
+          npm run check:kernel
+
+      - name: Build and verify synced plugin
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Open or update verified sync PR
+        env:
+          # Prefer a dedicated PAT/App token (`AUTO_SYNC_PR_TOKEN`) so CI runs on the PR;
+          # falls back cleanly to `github.token`.
+          GH_TOKEN: ${{ secrets.AUTO_SYNC_PR_TOKEN || github.token }}
+        run: |
+          BRANCH="chore/sync-folio-kernel"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add vendor/noname-harness vendor/folio_harness_pkg dist
+          if git diff --cached --quiet; then
+            echo "Kernel snapshot and build already up to date."
+            exit 0
+          fi
+          CLAIM="$(head -n 1 vendor/folio_harness_pkg/KERNEL_VERSION.txt)"
+          SHORT_SHA="$(printf '%s' "$CLAIM" | awk '{print substr($3, 1, 7)}')"
+          git commit -m "chore: auto-sync Folio kernel -> ${SHORT_SHA}"
+          git push --force origin "$BRANCH"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING" ]; then
+            gh pr edit "$EXISTING" \
+              --title "chore: sync Folio kernel (${SHORT_SHA})" \
+              --body "Automated kernel sync (${CLAIM}). Snapshot check, build, and all Vitest tests passed."
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: sync Folio kernel (${SHORT_SHA})" \
+              --body "Automated kernel sync (${CLAIM}). Snapshot check, build, and all Vitest tests passed."
+          fi
